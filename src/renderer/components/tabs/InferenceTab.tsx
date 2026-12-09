@@ -333,7 +333,7 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
               </div>
             )}
           </div>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {/* Running indicator */}
             {inferenceStatus === 'running' && (
               <div className="inference-loading" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '5px' }}>
@@ -416,7 +416,7 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
               {pasteSuccess ? '✓ Parsed' : pasteFailure ? '✗ Parse failed' : 'Paste'}
             </button>
             <button className="inference-action-button" onClick={() => onClearResult?.()} disabled={!hasContent} title="Clear the inference result and reasoning">Clear</button>
-            <CopyButton text={inferenceResult} label="Copy All" style={{ padding: '10px', fontSize: '12px', fontWeight: '500', height: '50px' }} />
+            <CopyButton text={[inferenceReasoning, effectiveResult].filter(Boolean).join('\n\n')} label="Copy All" style={{ padding: '10px', fontSize: '12px', fontWeight: '500', height: '50px', flexShrink: 0, whiteSpace: 'nowrap', minWidth: '70px' }} />
             {!updateConfirming ? (
               <button
                 className="inference-action-button"
