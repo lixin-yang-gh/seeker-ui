@@ -8,6 +8,8 @@ export interface BlockReplacementItem {
   original: string | null;
   replacement: string | null;
   reason?: string;
+  /** Sequential 1-based Update Item number assigned at parse time. */
+  itemNumber?: number;
   raw: string;
 }
 
@@ -329,7 +331,9 @@ export function parseSegments(text: string): Segment[] {
   return segments;
 }
 
-/** Extract all block items from parsed segments */
+/** Extract all block items from parsed segments, numbered sequentially (1-based). */
 export function extractBlockItems(segments: Segment[]): BlockReplacementItem[] {
-  return segments.filter((s): s is { type: 'block'; item: BlockReplacementItem } => s.type === 'block').map(s => s.item);
+  return segments
+    .filter((s): s is { type: 'block'; item: BlockReplacementItem } => s.type === 'block')
+    .map((s, index) => ({ ...s.item, itemNumber: index + 1 }));
 }

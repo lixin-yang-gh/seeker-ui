@@ -81,6 +81,11 @@ const BlockSegment: React.FC<{ item: BlockReplacementItem }> = ({ item }) => {
   return (
     <div style={{ margin: '10px 0', border: `1px solid ${color}55`, borderRadius: '6px', overflow: 'hidden', background: '#1e2330' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 12px', background: '#252a38', borderBottom: `1px solid ${color}44`, flexWrap: 'wrap' }}>
+        {item.itemNumber != null && (
+          <span style={{ padding: '1px 8px', borderRadius: '3px', background: '#30363d', color: '#e6edf3', fontSize: '11px', fontWeight: 700, border: '1px solid #4d5560' }}>
+            [Update {item.itemNumber}]
+          </span>
+        )}
         <span style={{ padding: '1px 8px', borderRadius: '3px', background: `${color}22`, color, fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', border: `1px solid ${color}66` }}>
           {item.op}
         </span>
@@ -231,19 +236,21 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
 
   // Group update results by file path, collecting unique operation types
   const groupedResults = useMemo(() => {
-    const map = new Map<string, { operations: Set<string>; errors: string[]; overall: boolean }>();
+    const map = new Map<string, { operations: Set<string>; errors: string[]; overall: boolean; itemNumbers: Set<number> }>();
     for (const r of updateResults) {
       if (!map.has(r.path)) {
-        map.set(r.path, { operations: new Set(), errors: [], overall: r.success });
+        map.set(r.path, { operations: new Set(), errors: [], overall: r.success, itemNumbers: new Set() });
       }
       const entry = map.get(r.path)!;
       if (r.operation) entry.operations.add(r.operation);
+      if (typeof r.itemNumber === 'number') entry.itemNumbers.add(r.itemNumber);
       if (r.error) entry.errors.push(r.error);
       if (!r.success) entry.overall = false;
     }
     return Array.from(map.entries()).map(([path, data]) => ({
       path,
       operations: Array.from(data.operations),
+      itemNumbers: Array.from(data.itemNumbers).sort((a, b) => a - b),
       success: data.overall,
       error: data.errors.length > 0 ? data.errors.join('; ') : undefined,
     }));
@@ -278,7 +285,8 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
             path: absPath,
             success: false,
             error: 'No <block_to_update> tag found in file.',
-            operation: 'tagged-block-update'
+            operation: 'tagged-block-update',
+            itemNumber: item.itemNumber ?? 1
           }]);
           setShowUpdateSummary(true);
           return;
@@ -296,7 +304,8 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
         setUpdateResults([{
           path: absPath,
           success: true,
-          operation: 'tagged-block-update'
+          operation: 'tagged-block-update',
+          itemNumber: item.itemNumber ?? 1
         }]);
       } else {
         // ─── Standard block replacement flow ───
@@ -469,11 +478,15 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
           </div>
         )}
 
-        {/* Update results feedback inline (shown only while not showing popup) */}
-        {!showUpdateSummary && updateResults.length > 0 && (
+        {/* Update results feedback inline — always shown once results exist so the
+            per-update-item pass/fail list stays available for review. The summary
+            popup still appears on top and can be closed to inspect this list. */}
+        {updateResults.length > 0 && (
           <div style={{ marginBottom: '8px', background: '#1e1e1e', border: '1px solid #444', borderRadius: '4px', padding: '8px 12px', fontSize: '12px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>File Update Results</div>
             {updateResults.map((r, i) => (
               <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', marginBottom: '3px' }}>
+                <span style={{ color: '#c0c0c0', fontWeight: 700, fontFamily: 'Consolas, monospace', minWidth: '72px' }}>{r.itemNumber != null ? `[Update ${r.itemNumber}]` : ''}</span>
                 <span style={{ color: r.success ? '#4ec9b0' : '#f48771', fontWeight: 700 }}>{r.success ? '✓' : '✗'}</span>
                 <span style={{ fontFamily: 'Consolas, monospace', color: '#9cdcfe', wordBreak: 'break-all' }}>{r.path}</span>
                 {r.operation && <span style={{ color: '#ccc', fontSize: '11px', marginLeft: '4px' }}>({r.operation})</span>}
@@ -555,6 +568,17 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span
+                      style={{
+                        fontFamily: 'Consolas, monospace',
+                        color: '#c0c0c0',
+                        fontWeight: 700,
+                        fontSize: '13px',
+                        minWidth: '80px',
+                      }}
+                    >
+                      {r.itemNumbers.length > 0 ? r.itemNumbers.map((n) => `[Update ${n}]`).join(' ') : ''}
+                    </span>
                     <span
                       style={{
                         fontWeight: 700,

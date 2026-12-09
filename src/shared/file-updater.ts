@@ -24,6 +24,8 @@ export interface BlockReplacementItem {
   original: string | null;
   replacement: string | null;
   reason?: string;
+  /** Sequential 1-based Update Item number (mirrors the parsed block order). */
+  itemNumber?: number;
 }
 
 export interface FileUpdateResult {
@@ -31,6 +33,8 @@ export interface FileUpdateResult {
   success: boolean;
   error?: string;
   operation?: string;
+  /** Sequential 1-based Update Item number echoed back for display. */
+  itemNumber?: number;
 }
 
 /**
@@ -399,8 +403,14 @@ export async function applyBlockReplacements(
   rootFolder: string
 ): Promise<FileUpdateResult[]> {
   const results: FileUpdateResult[] = [];
-  for (const item of items) {
-    results.push(await applyItem(item, rootFolder));
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    // Attach the sequential 1-based Update Item number to each result so the UI
+    // can render it on the left of every file update result item. Prefer the
+    // number assigned at parse time; fall back to the loop position.
+    const itemNumber = item.itemNumber ?? i + 1;
+    const result = await applyItem(item, rootFolder);
+    results.push({ ...result, itemNumber });
   }
   return results;
 }
