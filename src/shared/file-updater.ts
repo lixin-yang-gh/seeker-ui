@@ -239,6 +239,134 @@ function mapNormalizedOffsetToOriginal(original: string, normalizedOffset: numbe
   }
   return i;
 }
+/**
+ * ─── Additive relaxed fallback matcher ─────────────────────────────
+ * Everything below is NEW and is only consulted AFTER the exact,
+ * flexible-regex and trimmed-line strategies in findAndReplaceInContent have
+ * all failed. It never changes the behaviour of the existing matchers.
+ *
+ * Why the existing matchers can still miss a block: the LLM-provided "original"
+ * anchor frequently differs from the on-disk text in ways that are invisible or
+ * easy to overlook — smart/curly quotes vs straight quotes, en/em dashes vs a
+ * hyphen, non-breaking or other unicode spaces, zero-width characters and BOMs,
+ * CRLF vs LF, and added/dropped trailing punctuation. The exact and regex passes
+ * compare these literally, and canonicalizeLine only collapses ASCII whitespace,
+ * so any of the above defeats the match.
+ *
+ * Strategy: apply progressively more aggressive, lossy normalizations to BOTH
+ * the file and the anchor and, at each level, accept a location ONLY when the
+ * normalized block matches EXACTLY ONCE (uniqueness guard, to avoid a wrong
+ * replacement). The loop is circuit-broken by the fixed number of levels and
+ * stops as soon as a unique match is found, or as soon as a level is ambiguous.
+ */
+
+// Normalize common "lookalike" substitutions: smart quotes, dashes, unicode
+// spaces, and zero-width/BOM characters. Newlines are normalized to '\n' too.
+function normalizeLookalikes(text: string): string {
+  return text
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/[‘’‚‛′]/g, "'")
+    .replace(/[“”„‟″]/g, '"')
+    .replace(/[–—−]/g, '-')
+    .replace(/[   -   　]/g, ' ')
+    .replace(/[​‌‍﻿]/g, '');
+}
+
+type LineRelaxer = (line: string) => string;
+
+// Relaxation levels, least to most aggressive. Each canonicalizes a single line;
+// an empty result is treated as a blank line and skipped during scanning.
+const RELAX_LEVELS: LineRelaxer[] = [
+  (l) => normalizeLookalikes(l).replace(/\s+/g, ' ').trim(),
+  (l) => normalizeLookalikes(l).replace(/\s+/g, '').trim(),
+  (l) => normalizeLookalikes(l).replace(/\s+/g, '').trim().toLowerCase(),
+  (l) => normalizeLookalikes(l).replace(/[\s'";,]+/g, '').trim().toLowerCase(),
+  (l) => normalizeLookalikes(l).toLowerCase().replace(/[^a-z0-9]+/g, ''),
+];
+
+/**
+ * Locate a block with one line-relaxer. Returns char offsets into the ORIGINAL
+ * (un-normalized) content, but ONLY when the relaxed non-empty target sequence
+ * occurs exactly once. Otherwise returns 'none' or 'multiple'.
+ */
+function findUniqueRelaxed(
+  content: string,
+  original: string,
+  relax: LineRelaxer
+): { start: number; end: number } | 'none' | 'multiple' {
+  const normalizedContent = normalizeNewlines(content);
+  const contentLines: { start: number; end: number; relaxed: string }[] = [];
+  {
+    let offset = 0;
+    const raw = normalizedContent.split('\n');
+    for (let i = 0; i < raw.length; i++) {
+      const text = raw[i];
+      const start = offset;
+      const end = offset + text.length;
+      contentLines.push({ start, end, relaxed: relax(text) });
+      offset = end + 1;
+    }
+  }
+
+  const targets = normalizeNewlines(original)
+    .split('\n')
+    .map(relax)
+    .filter((l) => l.length > 0);
+  if (targets.length === 0) return 'none';
+
+  let found: { start: number; end: number } | null = null;
+  for (let i = 0; i < contentLines.length; i++) {
+    if (contentLines[i].relaxed !== targets[0]) continue;
+
+    let ti = 0;
+    let ci = i;
+    let firstStart = -1;
+    let lastEnd = -1;
+    while (ci < contentLines.length && ti < targets.length) {
+      const c = contentLines[ci];
+      if (c.relaxed.length === 0) {
+        ci++;
+        continue;
+      }
+      if (c.relaxed === targets[ti]) {
+        if (firstStart === -1) firstStart = c.start;
+        lastEnd = c.end;
+        ti++;
+        ci++;
+      } else {
+        break;
+      }
+    }
+
+    if (ti === targets.length && firstStart !== -1) {
+      if (found) return 'multiple';
+      found = {
+        start: mapNormalizedOffsetToOriginal(content, firstStart),
+        end: mapNormalizedOffsetToOriginal(content, lastEnd),
+      };
+    }
+  }
+
+  return found ?? 'none';
+}
+
+/**
+ * Loop the relaxation levels (circuit-broken by RELAX_LEVELS.length) and return
+ * the first level at which the block is located UNIQUELY. Returns null if no
+ * level yields a single unambiguous match. Stops early at the first ambiguous
+ * level, since looser levels can only be more ambiguous.
+ */
+function findBlockRelaxedUnique(content: string, original: string): { start: number; end: number } | null {
+  const MAX_LEVELS = RELAX_LEVELS.length; // circuit breaker
+  for (let level = 0; level < MAX_LEVELS; level++) {
+    const res = findUniqueRelaxed(content, original, RELAX_LEVELS[level]);
+    if (res === 'multiple') break;
+    if (res !== 'none') return res;
+  }
+  return null;
+}
+
 
 /**
  * Attempt to find and replace (or add) a block in the content.
@@ -285,6 +413,19 @@ function findAndReplaceInContent(
   const trimmedMatch = findBlockByTrimmedLines(content, original);
   if (trimmedMatch) {
     const { start, end } = trimmedMatch;
+    if (op === 'add') {
+      return content.slice(0, end) + '\n' + replacement + content.slice(end);
+    } else {
+      return content.slice(0, start) + replacement + content.slice(end);
+    }
+  }
+
+  // 4) Additive relaxed fallback: only reached when 1-3 all failed. Loops over
+  // progressively relaxed, uniqueness-guarded matching (circuit-broken) and acts
+  // only on a single unambiguous hit. Leaves the strategies above untouched.
+  const relaxedMatch = findBlockRelaxedUnique(content, original);
+  if (relaxedMatch) {
+    const { start, end } = relaxedMatch;
     if (op === 'add') {
       return content.slice(0, end) + '\n' + replacement + content.slice(end);
     } else {
