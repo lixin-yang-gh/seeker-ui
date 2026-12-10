@@ -57,6 +57,7 @@ interface StoreSchema {
     validationModels: string;
     veniceApiKey: string;
     veniceInferenceModels: string;
+    customApiGroups?: Array<{ id: string; name: string; baseUrl: string; apiKey: string; models: string }>;
   };
   previewWindowBounds?: { x: number; y: number; width: number; height: number };
   previewTheme?: 'dark' | 'light';
@@ -482,10 +483,10 @@ ipcMain.handle('store:saveDefaultSystemPrompt', (_, value: string) => {
 
 // API Settings handlers
 ipcMain.handle('store:getApiSettings', () => {
-  return store.get('apiSettings') || { openRouterApiKey: '', inferenceModels: '', validationModels: '', veniceApiKey: '', veniceInferenceModels: '' };
+  return store.get('apiSettings') || { openRouterApiKey: '', inferenceModels: '', validationModels: '', veniceApiKey: '', veniceInferenceModels: '', customApiGroups: [] };
 });
 
-ipcMain.handle('store:saveApiSettings', (_, settings: { openRouterApiKey: string; inferenceModels: string; validationModels: string; veniceApiKey: string; veniceInferenceModels: string }) => {
+ipcMain.handle('store:saveApiSettings', (_, settings: { openRouterApiKey: string; inferenceModels: string; validationModels: string; veniceApiKey: string; veniceInferenceModels: string; customApiGroups?: Array<{ id: string; name: string; baseUrl: string; apiKey: string; models: string }> }) => {
   store.set('apiSettings', settings);
   return { success: true };
 });
@@ -531,10 +532,18 @@ ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, d
     console.log('[Prompt Log] User Prompt:', userPrompt);
   }
   const apiSettings = store.get('apiSettings');
-  const target: 'OpenRouter' | 'Venice' = apiTarget === 'Venice' ? 'Venice' : 'OpenRouter';
+  const customGroups = (apiSettings as any)?.customApiGroups as Array<{ id: string; name: string; baseUrl: string; apiKey: string; models: string }> | undefined;
+  // A non built-in apiTarget selects a custom OpenAI-compatible group by id (or name).
+  const customGroup = apiTarget && apiTarget !== 'OpenRouter' && apiTarget !== 'Venice'
+    ? (customGroups || []).find((g) => g.id === apiTarget || g.name === apiTarget)
+    : undefined;
 
-  const apiKey = target === 'Venice' ? apiSettings?.veniceApiKey : apiSettings?.openRouterApiKey;
-  if (!apiKey) throw new Error(`${target} API key not configured. Please set it in Settings.`);
+  const target: 'OpenRouter' | 'Venice' | 'Custom' = customGroup ? 'Custom' : (apiTarget === 'Venice' ? 'Venice' : 'OpenRouter');
+
+  const apiKey = target === 'Custom'
+    ? customGroup!.apiKey
+    : target === 'Venice' ? apiSettings?.veniceApiKey : apiSettings?.openRouterApiKey;
+  if (!apiKey) throw new Error(`${customGroup ? customGroup.name : target} API key not configured. Please set it in Settings.`);
   if (!model) throw new Error('Model name is required');
 
   const callParams: any = {
@@ -547,9 +556,10 @@ ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, d
     ...(temperature !== undefined && { temperature }),
     ...(temperature_claude !== undefined && { temperature_claude }),
     ...(maxTokens !== undefined && { maxTokens }),
+    ...(customGroup ? { baseUrl: customGroup.baseUrl } : {}),
   };
 
-  const logTag = target === 'Venice' ? '[venice]' : '[openRouter]';
+  const logTag = target === 'Custom' ? `[custom:${customGroup!.name}]` : (target === 'Venice' ? '[venice]' : '[openRouter]');
   const sendLog = (level: 'log' | 'warn' | 'error', ...args: unknown[]) => {
     const msg = args.map(a => (typeof a === 'string' ? a : JSON.stringify(a, null, 2))).join(' ');
     console[level](msg);
@@ -568,7 +578,7 @@ ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, d
   let result;
   try {
     if (abortController.signal.aborted) throw new Error('Inference cancelled.');
-    if (target === 'Venice') {
+    if (target === 'Venice' || target === 'Custom') {
       result = await callVenice(callParams, abortController.signal);
     } else {
       result = await callOpenRouter(callParams, abortController.signal);
@@ -596,7 +606,7 @@ ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, d
     usage: result!.usage,
     finishReason: result!.finishReason,
     truncated: result!.truncated,
-    apiTarget: target,
+    apiTarget: customGroup ? customGroup.name : target,
   };
 });
 

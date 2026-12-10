@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 
+interface CustomApiGroup {
+  id: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  models: string;
+}
+
 interface InferenceControlsProps {
   /** Root folder path used to persist per-folder inference settings */
   rootFolder: string | null;
@@ -7,7 +15,7 @@ interface InferenceControlsProps {
   onStartInference: (
     model: string,
     temperature: number,
-    apiTarget: 'OpenRouter' | 'Venice',
+    apiTarget: string,
     maxTokens: number
   ) => void;
   /** Disable all controls (e.g. while an inference is already running) */
@@ -23,7 +31,7 @@ type MaxTokenChoice = typeof MAX_TOKEN_CHOICES[number];
 
 const DEFAULT_MODEL_FALLBACK = '';
 const DEFAULT_TEMPERATURE = 0.7;
-const DEFAULT_API_TARGET: 'OpenRouter' | 'Venice' = 'OpenRouter';
+const DEFAULT_API_TARGET = 'OpenRouter';
 const DEFAULT_MAX_TOKEN_CHOICE: MaxTokenChoice = '65536';
 
 /**
@@ -50,9 +58,12 @@ const InferenceControls: React.FC<InferenceControlsProps> = ({
   showStartButton = true,
   startButtonLabel = 'Start Inference',
 }) => {
-  const [apiTarget, setApiTarget] = useState<'OpenRouter' | 'Venice'>(DEFAULT_API_TARGET);
+  // apiTarget is a string: the built-in providers use the literals 'OpenRouter'
+  // and 'Venice'; custom OpenAI-compatible groups use their group id.
+  const [apiTarget, setApiTarget] = useState<string>(DEFAULT_API_TARGET);
   const [openRouterModels, setOpenRouterModels] = useState<string[]>([]);
   const [veniceModels, setVeniceModels] = useState<string[]>([]);
+  const [customGroups, setCustomGroups] = useState<CustomApiGroup[]>([]);
   const [model, setModel] = useState<string>(DEFAULT_MODEL_FALLBACK);
   const [temperature, setTemperature] = useState<number>(DEFAULT_TEMPERATURE);
   const [maxTokenChoice, setMaxTokenChoice] = useState<MaxTokenChoice>(DEFAULT_MAX_TOKEN_CHOICE);
@@ -67,11 +78,13 @@ const InferenceControls: React.FC<InferenceControlsProps> = ({
         const apiSettings = await window.electronAPI.getApiSettings();
         const orModels = parseModelList(apiSettings?.inferenceModels || '');
         const veModels = parseModelList(apiSettings?.veniceInferenceModels || '');
+        const groups = (apiSettings?.customApiGroups || []) as CustomApiGroup[];
         if (cancelled) return;
         setOpenRouterModels(orModels);
         setVeniceModels(veModels);
+        setCustomGroups(groups);
 
-        let savedApiTarget: 'OpenRouter' | 'Venice' = DEFAULT_API_TARGET;
+        let savedApiTarget: string = DEFAULT_API_TARGET;
         let savedModel = '';
         let savedTemp = DEFAULT_TEMPERATURE;
         let savedMaxTok: MaxTokenChoice = DEFAULT_MAX_TOKEN_CHOICE;
@@ -79,7 +92,7 @@ const InferenceControls: React.FC<InferenceControlsProps> = ({
         if (rootFolder) {
           const folderState = await window.electronAPI.getFolderState(rootFolder);
           if (folderState) {
-            if (folderState.apiTarget === 'Venice' || folderState.apiTarget === 'OpenRouter') {
+            if (typeof folderState.apiTarget === 'string' && folderState.apiTarget) {
               savedApiTarget = folderState.apiTarget;
             }
             if (folderState.inferenceModel) savedModel = folderState.inferenceModel;
@@ -93,8 +106,23 @@ const InferenceControls: React.FC<InferenceControlsProps> = ({
           }
         }
 
+        // Resolve the model list for a given target (built-in or custom group).
+        const modelsForTarget = (t: string): string[] => {
+          if (t === 'Venice') return veModels;
+          if (t === 'OpenRouter') return orModels;
+          const g = groups.find((grp) => grp.id === t);
+          return g ? parseModelList(g.models) : [];
+        };
+
+        // If the saved target no longer exists (e.g. a deleted group), reset it.
+        const targetExists =
+          savedApiTarget === 'OpenRouter' ||
+          savedApiTarget === 'Venice' ||
+          groups.some((g) => g.id === savedApiTarget);
+        if (!targetExists) savedApiTarget = DEFAULT_API_TARGET;
+
         // Pick a sensible model default if the saved one is missing.
-        const listForTarget = savedApiTarget === 'Venice' ? veModels : orModels;
+        const listForTarget = modelsForTarget(savedApiTarget);
         if (!savedModel || !listForTarget.includes(savedModel)) {
           savedModel = listForTarget[0] || '';
         }
@@ -116,10 +144,12 @@ const InferenceControls: React.FC<InferenceControlsProps> = ({
     };
   }, [rootFolder]);
 
-  const currentModelList = useMemo(
-    () => (apiTarget === 'Venice' ? veniceModels : openRouterModels),
-    [apiTarget, openRouterModels, veniceModels]
-  );
+  const currentModelList = useMemo(() => {
+    if (apiTarget === 'Venice') return veniceModels;
+    if (apiTarget === 'OpenRouter') return openRouterModels;
+    const g = customGroups.find((grp) => grp.id === apiTarget);
+    return g ? parseModelList(g.models) : [];
+  }, [apiTarget, openRouterModels, veniceModels, customGroups]);
 
   // If the API target changes and the current model is not in the new list,
   // fall back to the first available model for that target.
@@ -174,12 +204,17 @@ const InferenceControls: React.FC<InferenceControlsProps> = ({
               id="inference-api-target"
               className="inference-select"
               value={apiTarget}
-              onChange={(e) => setApiTarget(e.target.value as 'OpenRouter' | 'Venice')}
+              onChange={(e) => setApiTarget(e.target.value)}
               disabled={controlsDisabled}
               title="Choose the inference API provider"
             >
               <option value="OpenRouter">OpenRouter</option>
               <option value="Venice">Venice</option>
+              {customGroups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name || g.id}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -235,7 +270,7 @@ const InferenceControls: React.FC<InferenceControlsProps> = ({
                 setTemperature(Number.isFinite(v) ? v : DEFAULT_TEMPERATURE);
               }}
               disabled={controlsDisabled}
-              title="Sampling temperature (0.0 – 2.0)"
+              title="Sampling temperature (0.0 - 2.0)"
             />
           </div>
 
@@ -262,7 +297,7 @@ const InferenceControls: React.FC<InferenceControlsProps> = ({
           <div className="inference-control-group">
             {showStartButton && (
               <button
-                className={`inference-start-button${startButtonLabel === 'Run Inference Again' ? ' inference-start-button--rerun' : ''}`}
+                className={'inference-start-button' + (startButtonLabel === 'Run Inference Again' ? ' inference-start-button--rerun' : '')}
                 onClick={handleStart}
                 disabled={controlsDisabled || !model}
                 title={

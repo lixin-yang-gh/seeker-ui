@@ -83,7 +83,7 @@ const BlockSegment: React.FC<{ item: BlockReplacementItem }> = ({ item }) => {
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 12px', background: '#252a38', borderBottom: `1px solid ${color}44`, flexWrap: 'wrap' }}>
         {item.itemNumber != null && (
           <span style={{ padding: '1px 8px', borderRadius: '3px', background: '#30363d', color: '#e6edf3', fontSize: '11px', fontWeight: 700, border: '1px solid #4d5560' }}>
-            [Update {item.itemNumber}]
+            [U{item.itemNumber}]
           </span>
         )}
         <span style={{ padding: '1px 8px', borderRadius: '3px', background: `${color}22`, color, fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', border: `1px solid ${color}66` }}>
@@ -142,13 +142,18 @@ const BlockSegment: React.FC<{ item: BlockReplacementItem }> = ({ item }) => {
 
 const ResultRenderer: React.FC<{ text: string }> = ({ text }) => {
   const segments = useMemo(() => parseSegments(text), [text]);
+  let blockNo = 0;
   return (
     <div style={{ padding: '8px 4px' }}>
-      {segments.map((seg, i) =>
-        seg.type === 'block' ? <BlockSegment key={i} item={seg.item} /> :
-          seg.type === 'code' ? <CodeSegment key={i} lang={seg.lang} content={seg.content} /> :
-            <TextSegment key={i} content={seg.content} />
-      )}
+      {segments.map((seg, i) => {
+        if (seg.type === 'block') {
+          blockNo += 1;
+          return <BlockSegment key={i} item={{ ...seg.item, itemNumber: seg.item.itemNumber ?? blockNo }} />;
+        }
+        return seg.type === 'code'
+          ? <CodeSegment key={i} lang={seg.lang} content={seg.content} />
+          : <TextSegment key={i} content={seg.content} />;
+      })}
     </div>
   );
 };
@@ -486,7 +491,7 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>File Update Results</div>
             {updateResults.map((r, i) => (
               <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', marginBottom: '3px' }}>
-                <span style={{ color: '#c0c0c0', fontWeight: 700, fontFamily: 'Consolas, monospace', minWidth: '72px' }}>{r.itemNumber != null ? `[Update ${r.itemNumber}]` : ''}</span>
+                <span style={{ color: '#c0c0c0', fontWeight: 700, fontFamily: 'Consolas, monospace', minWidth: '72px' }}>{r.itemNumber != null ? `[U${r.itemNumber}]` : ''}</span>
                 <span style={{ color: r.success ? '#4ec9b0' : '#f48771', fontWeight: 700 }}>{r.success ? '✓' : '✗'}</span>
                 <span style={{ fontFamily: 'Consolas, monospace', color: '#9cdcfe', wordBreak: 'break-all' }}>{r.path}</span>
                 {r.operation && <span style={{ color: '#ccc', fontSize: '11px', marginLeft: '4px' }}>({r.operation})</span>}
@@ -577,7 +582,7 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
                         minWidth: '80px',
                       }}
                     >
-                      {r.itemNumbers.length > 0 ? r.itemNumbers.map((n) => `[Update ${n}]`).join(' ') : ''}
+                      {r.itemNumbers.length > 0 ? r.itemNumbers.map((n) => `[U${n}]`).join(' ') : ''}
                     </span>
                     <span
                       style={{

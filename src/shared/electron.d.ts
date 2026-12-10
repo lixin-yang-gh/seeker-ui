@@ -102,8 +102,8 @@ declare global {
       saveDefaultSystemPrompt: (value: string) => Promise<{ success: true }>;
 
       // API Settings (global)
-      getApiSettings: () => Promise<{ openRouterApiKey: string; inferenceModels: string; validationModels: string; veniceApiKey: string; veniceInferenceModels: string }>;
-      saveApiSettings: (settings: { openRouterApiKey: string; inferenceModels: string; validationModels: string; veniceApiKey: string; veniceInferenceModels: string }) => Promise<{ success: true }>;
+      getApiSettings: () => Promise<{ openRouterApiKey: string; inferenceModels: string; validationModels: string; veniceApiKey: string; veniceInferenceModels: string; customApiGroups?: Array<{ id: string; name: string; baseUrl: string; apiKey: string; models: string }> }>;
+      saveApiSettings: (settings: { openRouterApiKey: string; inferenceModels: string; validationModels: string; veniceApiKey: string; veniceInferenceModels: string; customApiGroups?: Array<{ id: string; name: string; baseUrl: string; apiKey: string; models: string }> }) => Promise<{ success: true }>;
 
       redactText: (text: string) => Promise<string>;
 

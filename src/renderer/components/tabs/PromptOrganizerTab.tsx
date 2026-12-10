@@ -697,7 +697,7 @@ ${prev}`;
   const pendingInferenceRef = React.useRef<{
     model: string;
     temperature: number;
-    apiTarget?: 'OpenRouter' | 'Venice';
+    apiTarget?: string;
     maxTokens?: number;
   } | null>(null);
 
@@ -843,7 +843,7 @@ ${prev}`;
   const executeInference = useCallback(async (
     model: string,
     temperature: number,
-    apiTarget?: 'OpenRouter' | 'Venice',
+    apiTarget?: string,
     maxTokens?: number,
   ) => {
     setInferenceStatus2('running');
@@ -926,7 +926,7 @@ ${prev}`;
   const handleStartInference = useCallback(async (
     model: string,
     temperature: number,
-    apiTarget?: 'OpenRouter' | 'Venice',
+    apiTarget?: string,
     maxTokens?: number,
   ) => {
     if (!canGeneratePrompt) return;
