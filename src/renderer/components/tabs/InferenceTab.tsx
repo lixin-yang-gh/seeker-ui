@@ -82,8 +82,8 @@ const BlockSegment: React.FC<{ item: BlockReplacementItem }> = ({ item }) => {
     <div style={{ margin: '10px 0', border: `1px solid ${color}55`, borderRadius: '6px', overflow: 'hidden', background: '#1e2330' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 12px', background: '#252a38', borderBottom: `1px solid ${color}44`, flexWrap: 'wrap' }}>
         {item.itemNumber != null && (
-          <span style={{ padding: '1px 8px', borderRadius: '3px', background: '#30363d', color: '#e6edf3', fontSize: '11px', fontWeight: 700, border: '1px solid #4d5560' }}>
-            [U{item.itemNumber}]
+          <span className="update-item-badge">
+            U{item.itemNumber}
           </span>
         )}
         <span style={{ padding: '1px 8px', borderRadius: '3px', background: `${color}22`, color, fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', border: `1px solid ${color}66` }}>
@@ -491,7 +491,7 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
             <div style={{ fontSize: '11px', fontWeight: 700, color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>File Update Results</div>
             {updateResults.map((r, i) => (
               <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', marginBottom: '3px' }}>
-                <span style={{ color: '#c0c0c0', fontWeight: 700, fontFamily: 'Consolas, monospace', minWidth: '72px' }}>{r.itemNumber != null ? `[U${r.itemNumber}]` : ''}</span>
+                <span className="update-item-cell">{r.itemNumber != null ? <span className="update-item-badge">U{r.itemNumber}</span> : null}</span>
                 <span style={{ color: r.success ? '#4ec9b0' : '#f48771', fontWeight: 700 }}>{r.success ? '✓' : '✗'}</span>
                 <span style={{ fontFamily: 'Consolas, monospace', color: '#9cdcfe', wordBreak: 'break-all' }}>{r.path}</span>
                 {r.operation && <span style={{ color: '#ccc', fontSize: '11px', marginLeft: '4px' }}>({r.operation})</span>}
@@ -573,16 +573,10 @@ const InferenceTab: React.FC<InferenceTabProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span
-                      style={{
-                        fontFamily: 'Consolas, monospace',
-                        color: '#c0c0c0',
-                        fontWeight: 700,
-                        fontSize: '13px',
-                        minWidth: '80px',
-                      }}
-                    >
-                      {r.itemNumbers.length > 0 ? r.itemNumbers.map((n) => `[U${n}]`).join(' ') : ''}
+                    <span className="update-item-badges">
+                      {r.itemNumbers.map((n) => (
+                        <span key={n} className="update-item-badge">U{n}</span>
+                      ))}
                     </span>
                     <span
                       style={{

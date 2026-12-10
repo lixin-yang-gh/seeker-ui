@@ -1688,3 +1688,38 @@ pre::-webkit-scrollbar-thumb:hover,
     font-family: 'Consolas', 'Monaco', monospace;
     overflow-x: auto;
 }
+
+/* ────────────────────────────────────────
+   Update Item number badge (Uxx) — bright, outstanding pill
+───────────────────────────────────────── */
+.update-item-badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #ff8c00 0%, #ff4500 100%);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    line-height: 1.5;
+    border: 1px solid #ffb24d;
+    box-shadow: 0 0 7px rgba(255, 140, 0, 0.55);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
+}
+
+/* Inline per-item result cell: reserves a little width and centers the badge. */
+.update-item-cell {
+    display: inline-flex;
+    align-items: center;
+    min-width: 52px;
+}
+
+/* Summary popup: a wrapping row of Uxx badges for a file touched by several items. */
+.update-item-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    min-width: 64px;
+}

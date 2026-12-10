@@ -7,6 +7,7 @@ import Store from 'electron-store';
 import { redactContent } from './redaction-config';
 import { callOpenRouter, isMalformedBlockResponse } from '../shared/open-router';
 import { callVenice } from '../shared/venice';
+import { callCustomOpenAI } from '../shared/custom-openai';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -556,7 +557,7 @@ ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, d
     ...(temperature !== undefined && { temperature }),
     ...(temperature_claude !== undefined && { temperature_claude }),
     ...(maxTokens !== undefined && { maxTokens }),
-    ...(customGroup ? { baseUrl: customGroup.baseUrl } : {}),
+    ...(customGroup ? { baseUrl: customGroup.baseUrl, providerName: customGroup.name } : {}),
   };
 
   const logTag = target === 'Custom' ? `[custom:${customGroup!.name}]` : (target === 'Venice' ? '[venice]' : '[openRouter]');
@@ -578,7 +579,9 @@ ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, d
   let result;
   try {
     if (abortController.signal.aborted) throw new Error('Inference cancelled.');
-    if (target === 'Venice' || target === 'Custom') {
+    if (target === 'Custom') {
+      result = await callCustomOpenAI(callParams, abortController.signal);
+    } else if (target === 'Venice') {
       result = await callVenice(callParams, abortController.signal);
     } else {
       result = await callOpenRouter(callParams, abortController.signal);
