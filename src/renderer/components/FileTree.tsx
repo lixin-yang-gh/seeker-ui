@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { FileItem } from '../../shared/types';
 import { checkFileExists } from '../../shared/utils';
+import { isSupportedAttachmentPath } from '../../shared/attachments';
 
 interface FileTreeProps {
   rootPath: string;
@@ -366,7 +367,10 @@ const FileTree = React.forwardRef<FileTreeHandle, FileTreeProps>(({
     // never added to the Referenced Files list.
     if (checked) {
       const binary = await isBinaryFilePath(item.path);
-      if (binary) {
+      // Supported binary attachments (PDF / PNG / JPEG) are allowed through:
+      // only their reference is added here; the bytes are Base64-embedded at
+      // call time. All other binary files remain blocked.
+      if (binary && !isSupportedAttachmentPath(item.path)) {
         showBinaryNotice(item.path);
         // Ensure the checkbox reflects the unchecked (blocked) state.
         setTree(prev => updateTreeItem(prev, item.path, { isChecked: false }));

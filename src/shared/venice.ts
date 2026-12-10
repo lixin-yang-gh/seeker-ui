@@ -20,6 +20,8 @@
 
 import { getCapability } from './model-capabilities';
 export type { ModelCapability } from './model-capabilities';
+import { buildMultimodalUserContent } from './attachments';
+import type { InferenceAttachment } from './attachments';
 
 // ─── Public Types ──────────────────────────────────────
 
@@ -40,6 +42,8 @@ export interface VeniceRequest {
   webSearch?: boolean;
   /** Override base URL if Venice ever changes it or a proxy is required */
   baseUrl?: string;
+  /** Binary attachments (images / PDFs) embedded as a multimodal Data-URI payload. */
+  attachments?: InferenceAttachment[];
 }
 
 export interface VeniceResult {
@@ -147,7 +151,7 @@ export async function callVenice(params: VeniceRequest, signal?: AbortSignal): P
     model,
     messages: [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
+      { role: 'user', content: buildMultimodalUserContent(userPrompt, params.attachments) },
     ],
     temperature: effectiveTemp,
     max_tokens: effectiveMaxTokens,

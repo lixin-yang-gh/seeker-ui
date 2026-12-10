@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   isBinaryFile: (path) => ipcRenderer.invoke('fs:isBinaryFile', path),
 
   readFile: (path) => ipcRenderer.invoke('read-file', path),
+  readFileBase64: (path) => ipcRenderer.invoke('fs:readFileBase64', path),
   writeFile: (path, content) => ipcRenderer.invoke('write-file', { path, content }),
 
   getLastOpenedFolder: () => ipcRenderer.invoke('store:getLastOpenedFolder'),

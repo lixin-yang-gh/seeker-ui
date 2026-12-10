@@ -16,6 +16,8 @@
 
 import { getCapability } from './model-capabilities';
 export type { ModelCapability } from './model-capabilities';
+import { buildMultimodalUserContent } from './attachments';
+import type { InferenceAttachment } from './attachments';
 
 // ─── Public Types ──────────────────────────────────────
 
@@ -38,6 +40,8 @@ export interface CustomOpenAIRequest {
   thinkingBudget?: number;
   /** Enable web search (only honoured when the model/provider exposes it) */
   webSearch?: boolean;
+  /** Binary attachments (images / PDFs) embedded as a multimodal Data-URI payload. */
+  attachments?: InferenceAttachment[];
 }
 
 export interface CustomOpenAIResult {
@@ -146,7 +150,7 @@ export async function callCustomOpenAI(params: CustomOpenAIRequest, signal?: Abo
     model,
     messages: [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
+      { role: 'user', content: buildMultimodalUserContent(userPrompt, params.attachments) },
     ],
     temperature: effectiveTemp,
     max_tokens: effectiveMaxTokens,

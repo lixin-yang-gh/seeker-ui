@@ -61,6 +61,8 @@ declare global {
         path: string;
       }>;
 
+      readFileBase64: (path: string) => Promise<{ base64: string; size: number }>;
+
       getFileStats: (path: string) => Promise<{
         size: number;
         isDirectory: boolean;
@@ -116,6 +118,9 @@ declare global {
           webSearch?: { enabled: boolean; maxResults?: number };
           temperature?: number;
           temperature_claude?: number;
+          apiTarget?: string;
+          maxTokens?: number;
+          attachments?: import('./attachments').InferenceAttachment[];
         }
       ) => Promise<{ success: true; content: string; reasoning?: string; usage?: object; finishReason?: string; truncated?: boolean }>;
 

@@ -228,6 +228,18 @@ ipcMain.handle('read-file', async (_, filePath: string) => {
   }
 });
 
+// Read a file as Base64 (for binary attachments: PDF / PNG / JPEG). The raw
+// bytes are returned without a data: prefix; the renderer builds the Data URI
+// using the MIME type derived from the file extension.
+ipcMain.handle('fs:readFileBase64', async (_, filePath: string) => {
+  try {
+    const buffer = await fs.readFile(filePath);
+    return { base64: buffer.toString('base64'), size: buffer.length };
+  } catch (err: any) {
+    throw new Error(`Cannot read file ${filePath}: ${err.message}`);
+  }
+});
+
 ipcMain.handle('get-file-stats', async (_, filePath: string) => {
   try {
     const stats = await fs.stat(filePath);
@@ -527,7 +539,7 @@ ipcMain.handle('shell:openContainingFolder', async (_, filePath: string) => {
 let activeInferenceAbortController: AbortController | null = null;
 
 // Inference API call — dispatches to OpenRouter or Venice based on apiTarget.
-ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, deepThinking, webSearch, temperature, temperature_claude, apiTarget, maxTokens }) => {
+ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, deepThinking, webSearch, temperature, temperature_claude, apiTarget, maxTokens, attachments }) => {
   if (PROMPT_LOGGING_ENABLED) {
     console.log('[Prompt Log] System Prompt:', systemPrompt);
     console.log('[Prompt Log] User Prompt:', userPrompt);
@@ -557,6 +569,7 @@ ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, d
     ...(temperature !== undefined && { temperature }),
     ...(temperature_claude !== undefined && { temperature_claude }),
     ...(maxTokens !== undefined && { maxTokens }),
+    ...(attachments ? { attachments } : {}),
     ...(customGroup ? { baseUrl: customGroup.baseUrl, providerName: customGroup.name } : {}),
   };
 
@@ -567,7 +580,7 @@ ipcMain.handle('openRouter:call', async (_, { systemPrompt, userPrompt, model, d
     mainWindow?.webContents.send('main:log', { level, msg });
   };
 
-  sendLog('log', `${logTag} dispatch → apiTarget=${target}, model=${model}, maxTokens=${maxTokens ?? 'default'}, temperature=${temperature ?? 'default'}`);
+  sendLog('log', `${logTag} dispatch → apiTarget=${target}, model=${model}, maxTokens=${maxTokens ?? 'default'}, temperature=${temperature ?? 'default'}, attachments=${Array.isArray(attachments) ? attachments.length : 0}`);
 
   // Abort any previous in-flight call
   if (activeInferenceAbortController) {

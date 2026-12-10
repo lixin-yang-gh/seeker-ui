@@ -7,6 +7,14 @@ import {
   applyCustomMasking
 } from '../../../shared/utils';
 import InferenceControls from '../shared/InferenceControls';
+import {
+  isSupportedAttachmentPath,
+  getAttachmentKind,
+  getAttachmentMimeType,
+  buildDataUri,
+  buildAttachmentReferenceBlock,
+  type InferenceAttachment,
+} from '../../../shared/attachments';
 
 interface PromptOrganizerTabProps {
   selectedFilePaths: string[];
@@ -625,17 +633,24 @@ const PromptOrganizerTab: React.FC<PromptOrganizerTabProps> = ({
     setIsLoadingFiles(true);
     try {
       const filePromises = selectedFilePaths.map(async (filePath) => {
+        const relPath = getRelativePath(filePath, rootFolder).replace(/\\/g, '/');
+        const relativePath = "<project_root>/" + relPath;
+
+        // Binary attachment: emit only a reference entry (never the raw bytes).
+        const kind = getAttachmentKind(filePath);
+        if (kind) {
+          const mimeType = getAttachmentMimeType(filePath) || 'application/octet-stream';
+          return buildAttachmentReferenceBlock({ relPath: relativePath, kind, mimeType });
+        }
+
         try {
           const fileData = await window.electronAPI.readFile(filePath);
-          const relPath = getRelativePath(filePath, rootFolder).replace(/\\/g, '/');
-          const relativePath = "<project_root>/" + relPath;
 
           // Apply sanitization to file content - this will decode HTML entities
           const sanitizedContent = sanitizeText(fileData.content);
 
           return `<file path="${relativePath}">\n${sanitizedContent}\n</file>`;
         } catch (error) {
-          const relativePath = getRelativePath(filePath, rootFolder);
           return `<file path="${relativePath}">\nError loading file: ${getErrorMessage(error)}\n</file>`;
         }
       });
@@ -892,11 +907,38 @@ ${prev}`;
         }
       }
 
+      // Base64-encode any supported binary attachments (images / PDFs) right
+      // before the call and pass them as a multimodal Data-URI payload. Only
+      // the verbal references (built in loadFileContents) live in the prompt
+      // text; the bytes are not redacted and travel separately here.
+      const attachmentPaths = selectedFilePaths.filter(isSupportedAttachmentPath);
+      let attachments: InferenceAttachment[] | undefined;
+      if (attachmentPaths.length > 0) {
+        const built = await Promise.all(
+          attachmentPaths.map(async (filePath): Promise<InferenceAttachment | null> => {
+            const relPath = '<project_root>/' + getRelativePath(filePath, rootFolder).replace(/\\/g, '/');
+            const kind = getAttachmentKind(filePath);
+            const mimeType = getAttachmentMimeType(filePath);
+            if (!kind || !mimeType) return null;
+            const fileName = filePath.split(/[\\/]/).pop() || filePath;
+            try {
+              const { base64 } = await window.electronAPI.readFileBase64(filePath);
+              return { path: filePath, relPath, kind, mimeType, fileName, base64, dataUri: buildDataUri(mimeType, base64) };
+            } catch (e) {
+              console.error('Failed to read attachment as Base64:', filePath, e);
+              return null;
+            }
+          })
+        );
+        const usable = built.filter((a): a is InferenceAttachment => a !== null);
+        if (usable.length > 0) attachments = usable;
+      }
+
       const result = await window.electronAPI.callOpenRouter(
         sysPrompt,
         userPrompt,
         model,
-        { temperature, ...(maxTokens ? { maxTokens } : {}), ...(apiTarget ? { apiTarget } : {}) } as any
+        { temperature, ...(maxTokens ? { maxTokens } : {}), ...(apiTarget ? { apiTarget } : {}), ...(attachments ? { attachments } : {}) } as any
       );
 
       setInferenceResult(result.content || result.text || '');
@@ -921,6 +963,8 @@ ${prev}`;
     hasBlockScanReplace,
     onInferenceStatusChange,
     onSwitchToInference,
+    selectedFilePaths,
+    rootFolder,
   ]);
 
   const handleStartInference = useCallback(async (

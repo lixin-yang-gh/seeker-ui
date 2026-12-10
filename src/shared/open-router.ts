@@ -10,6 +10,8 @@
 
 import { getCapability, ModelCapability } from './model-capabilities';
 export type { ModelCapability } from './model-capabilities';
+import { buildMultimodalUserContent } from './attachments';
+import type { InferenceAttachment } from './attachments';
 
 // ─── Public Types ─────────────────────────────────────────────────────
 
@@ -28,6 +30,8 @@ export interface OpenRouterRequest {
   thinkingBudget?: number;
   /** Enable web search plugin when the model supports it */
   webSearch?: boolean;
+  /** Binary attachments (images / PDFs) embedded as a multimodal Data-URI payload. */
+  attachments?: InferenceAttachment[];
 }
 
 export interface OpenRouterResult {
@@ -140,7 +144,7 @@ export async function callOpenRouter(params: OpenRouterRequest, signal?: AbortSi
     model,
     messages: [
       { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
+      { role: 'user', content: buildMultimodalUserContent(userPrompt, params.attachments) },
     ],
     temperature: effectiveTemp,
     max_tokens: effectiveMaxTokens,
